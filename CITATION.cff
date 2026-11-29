@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "Please cite this repository and the accompanying manuscript when using the software or data. Include the release or commit in your citation."
-title: "Curtailment-risk-aware hybrid forecasting of actual wind power under unknown dispatch: risk stratification, available-power forecasting and feedback-gated online correction"
+title: "Online local correction of actual wind power forecasts with unknown future dispatch setpoints and changing curtailment frequency"
 type: software
 repository-code: "https://github.com/Ayoo-Yu/CRHF-reproducibility"
 authors:

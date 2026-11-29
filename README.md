@@ -1,8 +1,8 @@
 # CRHF wind power forecasting
 
-Code and de-identified data for *Curtailment-risk-aware hybrid forecasting of actual wind power under unknown dispatch: risk stratification, available-power forecasting and feedback-gated online correction*, by Zhongze Yu and Zhenqing Liu.
+Code and de-identified data for the primary 1-hour forecast evaluation in *Online local correction of actual wind power forecasts with unknown future dispatch setpoints and changing curtailment frequency*, by Zhongze Yu and Zhenqing Liu.
 
-Given 15-minute observations from five wind farms, CRHF forecasts actual power four intervals ahead. The paper's common test set has **43,721** records. Full CRHF has **8.9588 MW MAE** and **17.0049 MW RMSE**. The local base forecast is used on 36,950 records. On the 6,771 records where a correction is applied, the observed MAE and RMSE improvements over the base are **0.0679 MW** and **0.2523 MW**, respectively. The all-record paired MAE improvement is 0.0105 MW and its adjusted 95% interval includes zero.
+Given 15-minute observations from five wind farms, CRHF forecasts actual power four intervals ahead. The paper's common test set has **43,721** records. Full CRHF has **8.9588 MW MAE** and **17.0049 MW RMSE**. The conservative gain gate retains the locally adjusted base forecast on 36,950 records. On the 6,771 records where a correction is applied, the observed MAE and RMSE improvements over the base are **0.0679 MW** and **0.2523 MW**, respectively. The all-record paired MAE improvement is 0.0105 MW and its adjusted 95% interval includes zero.
 
 ## Reproduce the paper's results
 
@@ -17,7 +17,7 @@ python scripts/verify_release.py
 python scripts/reproduce.py
 ```
 
-The last command rebuilds the 15-minute grid from the native measurements, verifies it against the public observation grid, evaluates the archived record-level forecasts, regenerates the four numerical manuscript tables, and exports all 18 figures. Outputs are written to `outputs/reproduction/`. The 14 empirical figures are drawn from the public predictions. Four method diagrams use their source artwork. The reference directory for each figure also provides its publication layout. Visual details in a regenerated chart can depend on local fonts and plotting software.
+The last command rebuilds the 15-minute grid from the native measurements, verifies it against the public observation grid, and evaluates the archived record-level forecasts. It also regenerates four numerical tables and exports 18 figures using the release filenames. Outputs are written to `outputs/reproduction/`. Public predictions supply the data for 14 empirical figures, and the four method diagrams use their archived source artwork. The [figure cross-reference](figures/README.md#current-manuscript-figure-cross-reference) and [table cross-reference](tables/README.md#current-manuscript-table-cross-reference) identify corresponding items in the current manuscript, including items outside the release. Fonts and plotting software can affect the appearance of regenerated charts.
 
 ## Refit and replay the models
 
@@ -45,8 +45,8 @@ See [CRHF training and chronological replay](docs/training.md), [direct baseline
 | [reference](reference/) | Issued forecasts at 44,777 origins, including origins subsequently excluded from the paper's scoring set |
 | [models](models/) | Checkpoints for replay |
 | [src](src/) and [scripts](scripts/) | Data preparation, model fitting, chronological replay, error metrics, synchronized bootstrap, figure rendering and table generation |
-| [figures](figures/README.md) | Figures 1–14 and S1–S4, published PNG and SVG artwork, plot data and regeneration instructions |
-| [tables](tables/README.md) | Main Tables 1–5 and Supplementary Tables C1–C4 and G1, exported to CSV with mathematical notation and units |
+| [figures](figures/README.md) | Archived PNG and SVG artwork, plot data, regeneration instructions and the cross-reference to the current manuscript |
+| [tables](tables/README.md) | Archived main tables and Supplementary Tables C1–C4 and G1 in CSV format, with current manuscript correspondences |
 
 ## De-identification
 

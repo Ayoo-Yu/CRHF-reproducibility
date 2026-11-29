@@ -1,6 +1,6 @@
 # Direct actual-power forecasts
 
-The 11 benchmarks in Table 3 use the common scoring set of 43,721 records. Persistence carries forward the current observation. The ten learned methods share the 96-step, six-channel history and 189 tabular features. The model-specific inputs, missingness indicators, and configuration choices are documented in supplementary Tables C1 and G1 and in the [source](../src/baselines/).
+Current Fig. 3 and Supplementary Table H20 include 11 direct benchmarks evaluated on the same 43,721 records. Their direct forecasts are summarized in [release table 3](../tables/reference/table_3.csv). Persistence carries forward the current observation. The ten learned methods share the 96-step, six-channel history and 189 tabular features. The model-specific inputs, missingness indicators, and configuration choices are documented in supplementary Tables C1 and G1 and in the [source](../src/baselines/).
 
 Run these commands from the root of the repository using the pinned training dependencies.
 

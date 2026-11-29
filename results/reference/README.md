@@ -10,11 +10,11 @@ The two gzip-compressed CSV files have 43,721 rows each. Join them by `farm_id`,
 | `current_state`, `target_state` | Observed curtailment at issue and target respectively, with 1 indicating curtailment. |
 | `current_score`, `pooled_score`, `future_probability`, `delta_q` | Current-state score, uncalibrated pooled score, calibrated target probability and calibrated probability minus current score. |
 | `risk_regime`, `action` | The first letter of LL/LH/HL/HH is the current-score category, the second the future-probability category (high at 0.5 and above). The stored decision is `base`, `linear` or `neural`. Both variables are known at issue. |
-| `Persistence`, `Ridge`, `MixLinear`, `MDLinear`, `ExtraTrees`, `HGB`, `CatBoost`, `LightGBM`, `MLP`, `GRU`, `PatchTST` | The 11 direct benchmark forecasts in Table 3, in MW. |
-| `CatBoostFixedSeed`, `CatBoostMatchedLocal`, `DirectSpatial` | The three fixed-seed configurations in Supplementary Section D.1. In order these use conventional inputs and preprocessing, conventional inputs and matched preprocessing, and individual-farm inputs and matched preprocessing. |
+| `Persistence`, `Ridge`, `MixLinear`, `MDLinear`, `ExtraTrees`, `HGB`, `CatBoost`, `LightGBM`, `MLP`, `GRU`, `PatchTST` | The 11 direct forecasts in current Fig. 3 and Supplementary Table H20, in MW. Their summary is in [release table 3](../../tables/reference/table_3.csv). |
+| `CatBoostFixedSeed`, `CatBoostMatchedLocal`, `DirectSpatial` | Single-run CatBoost controls using conventional inputs and preprocessing, conventional inputs and matched preprocessing, and individual-farm inputs and matched preprocessing, respectively. Current Table 3 and Supplementary Sections D.1 and H.4 report the five-seed comparison. |
 | `B`, `CRHF` | Locally adapted base forecast and selected final actual-power forecast, in MW. |
-| `own_*`, `aggregate_*`, `spatial_*` | Nine available-power forecasts, in MW. Spatial inputs are own farm, cross-farm aggregates, and aggregates plus individual source farms, respectively. The suffixes `raw`, `current`, and `full` denote no residual correction, current-state correction and future-risk correction. |
-| `final_current_A`, `final_current_II`, `final_observed` | Final forecasts for three substitutions. The first substitutes current available power for forecast available power. The second uses the current risk score only in Stage 2. The third replaces both auxiliary forecasts by current observations. |
+| `own_*`, `aggregate_*`, `spatial_*` | Nine available-power forecasts, in MW (current Fig. 9). Spatial inputs are own farm, cross-farm aggregates, and aggregates plus individual source farms, respectively. The suffixes `raw`, `current`, and `full` denote no residual correction, residual correction without risk-shift terms, and residual correction with risk-shift terms. |
+| `final_current_A`, `final_current_II`, `final_observed` | Final forecasts for the three input comparisons in current Fig. S5. The first substitutes current available power for forecast available power. The second sets the five risk-shift features to zero in the available-power residual model. The third replaces both auxiliary forecasts with current observations in the actual-power residual model. |
 | `linear_current_A`, `linear_forecast_A`, `neural_current_A`, `neural_forecast_A` | Actual-power candidate forecasts using current or forecast available power, with the risk forecast held fixed. The two forecast-available-power candidates also give the fixed correction strategies. |
 | `bias_low`, `bias_high` | Final actual-power forecasts after shifting the available-power input by −5% or +5% of the farm power scale. |
 | `history_qualified` | Whether enough same-regime history was available for comparing the candidates. |
@@ -30,7 +30,7 @@ The two gzip-compressed CSV files have 43,721 rows each. Join them by `farm_id`,
 
 Run `python scripts/evaluate.py --check` from the repository root. The script verifies the individual-seed means, reported sample counts and selected numerical results. It writes five CSV files under `results/evaluation/`, including grouped power errors, AP, Brier score, calibration bins, ECE, conditional improvements and confidence intervals. The target-slot blocks are anchored at the beginning of the common test period (slot 20,640). Each of the 10,000 replicates samples 15 blocks with replacement and keeps the farms together. Multiplicity families are specified in Supplementary Section D.
 
-The neural candidate's adjusted upper confidence limit in Fig. 11 is 0.036548068 MW in the saved analysis and in the public recomputation. It rounds to 0.0365 MW at four decimal places. The manuscript text gives 0.0366 MW; both intervals include zero.
+The interval for the neural candidate in current Fig. 10 is documented in the [verification results](../../docs/verification.md#neural-candidate-in-current-fig-10).
 
 
 ## Comparing a new fit with the published predictions
