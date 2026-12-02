@@ -106,7 +106,7 @@ def available_experiment(out, bridges_path=None):
     public_keys(test).to_csv(out / "available_predictions.csv.gz", index=False)
 
 
-def diagnostic_experiment(out, bundle_path, quick=False):
+def diagnostic_experiment(out, bundle_path, quick=False, *, reference_path=None):
     """Replay fixed candidates, substitutions and the two prescribed availability shifts."""
     torch.set_num_threads(2)
     data = reconstruct()
@@ -166,4 +166,4 @@ def diagnostic_experiment(out, bundle_path, quick=False):
                 result[name + "_executed"] = replay["executed"][:, 0, i]
     public_keys(result).to_csv(out / "diagnostics.csv.gz", index=False)
     public_keys(role_forecasts).to_csv(out / "predictions.csv.gz", index=False)
-    compare(out, test, role_forecasts, ROLES)
+    compare(out, test, role_forecasts, ROLES, reference_path=reference_path)

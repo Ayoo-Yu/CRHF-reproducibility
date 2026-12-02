@@ -33,15 +33,33 @@ def main():
     parser.add_argument("--models", nargs="+", choices=choices, default=choices)
     parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "direct")
     parser.add_argument("--reselect", action="store_true", help="Repeat the two January configuration trials per model.")
-    parser.add_argument("--checkpoints", action="store_true",
-                        help="Use the published fitted parameters for all selected baseline models.")
-    parser.add_argument("--neural-checkpoints", action="store_true",
-                        help="Use published CPU weights for neural models; requested tree models are still refitted.")
+    checkpoint_mode = parser.add_mutually_exclusive_group()
+    checkpoint_mode.add_argument(
+        "--checkpoints", action="store_true", help="Replay externally supplied baseline checkpoints.",
+    )
+    checkpoint_mode.add_argument(
+        "--neural-checkpoints", action="store_true", help="Replay externally supplied neural checkpoints.",
+    )
+    parser.add_argument(
+        "--checkpoint-dir", type=Path, help="Directory containing saved baseline checkpoint files.",
+    )
     parser.add_argument("--seed-control", action="store_true",
                         help="Also fit the fixed-seed standard, common-column and spatial-column CatBoost controls.")
     args = parser.parse_args()
-    if args.reselect and (args.neural_checkpoints or args.checkpoints):
-        parser.error("Choose a fresh selection run or the archived neural checkpoints.")
+    use_checkpoints = args.neural_checkpoints or args.checkpoints
+    if args.reselect and use_checkpoints:
+        parser.error("--reselect requires fresh model fitting.")
+    if use_checkpoints:
+        if args.checkpoint_dir is None or not args.checkpoint_dir.is_dir():
+            parser.error("Provide an existing --checkpoint-dir for checkpoint replay.")
+        missing = [
+            filename for filename in checkpoints.required_files(args.models, args.neural_checkpoints)
+            if not (args.checkpoint_dir / filename).is_file()
+        ]
+        if missing:
+            parser.error(f"Missing model checkpoints in {args.checkpoint_dir}: {', '.join(missing)}")
+    elif args.checkpoint_dir is not None:
+        parser.error("--checkpoint-dir requires --checkpoints or --neural-checkpoints.")
     out = new_output(args.out)
     torch.set_num_threads(4)
     torch.set_num_interop_threads(1)
@@ -55,6 +73,7 @@ def main():
     valid = test[issued]
     results = public_keys(frame.loc[test, ["farm", "Timestamp", "target_timestamp"]]).reset_index(drop=True)
     actual = frame.loc[test, "target_actual_operational"].to_numpy(float)
+    per_seed = {}
     metrics, receipt = {}, {"rows": dict(zip(("selection", "validation", "final", "test"), (
         int(mask.sum()) for mask in (fit, val, final, test)))), "configuration": {}}
     selected = dict(SELECTION)
@@ -90,15 +109,17 @@ def main():
             seed_predictions = []
             for seed in SEEDS:
                 if args.neural_checkpoints or args.checkpoints:
-                    p = checkpoints.network(ROOT / "models/direct", name, cfg, seed, testing)
+                    p = checkpoints.network(args.checkpoint_dir, name, cfg, seed, testing)
                 else:
                     p, _ = fit_predict(name, cfg, training, testing, seed=seed, epochs=epochs)
                 # Published constituent forecasts were saved as float32 decimal CSVs and
                 # subsequently read as float64 before averaging. Reproduce that boundary.
-                seed_predictions.append(np.asarray(p, np.float32).astype(str).astype(float))
+                prediction = np.asarray(p, np.float32).astype(str).astype(float)
+                seed_predictions.append(prediction)
+                per_seed[f"{name}_{seed}"] = prediction[valid]
             record(name, np.mean(seed_predictions, axis=0))
         else:
-            pred = (checkpoints.conventional(ROOT / "models/direct", name, testing)
+            pred = (checkpoints.conventional(args.checkpoint_dir, name, testing)
                     if args.checkpoints else fit_predict(name, cfg, training, testing)[0])
             record(name, pred)
     if args.seed_control:
@@ -106,6 +127,11 @@ def main():
         for name, p in paired_controls(data, tab, final, issued):
             record(name, p)
     results.to_csv(out / "predictions.csv.gz", index=False)
+    if per_seed:
+        seed_keys = results[["farm", "slot", "target_slot"]].rename(
+            columns={"farm": "farm_id", "slot": "issue_slot"},
+        )
+        seed_keys.assign(**per_seed).to_csv(out / "three_seed_predictions.csv.gz", index=False)
     pd.DataFrame.from_dict(metrics, orient="index").rename_axis("model").to_csv(out / "metrics.csv")
     receipt.update(all_checkpoints=args.checkpoints, neural_checkpoints=args.neural_checkpoints, reselected=args.reselect,
                    neural_final_seeds=list(SEEDS), seed_control=args.seed_control)

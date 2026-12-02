@@ -2,8 +2,19 @@
 import numpy as np
 from threadpoolctl import threadpool_limits
 
-from .models import ForecastNet
+from .models import ADAMW_MODELS, SEEDS, ForecastNet
 from .training import predict_network
+
+
+MODEL_EXTENSIONS = {"CatBoost": ".json", "LightGBM": ".txt"}
+
+
+def required_files(models, neural_only):
+    for name in dict.fromkeys(models):
+        if name in ADAMW_MODELS:
+            yield from (f"{name}_{seed}.npz" for seed in SEEDS)
+        elif name != "Persistence" and not neural_only:
+            yield name + MODEL_EXTENSIONS.get(name, ".npz")
 
 
 def network(path, name, cfg, seed, testing):
@@ -38,17 +49,18 @@ def ensemble_trees(matrix, arrays, name):
 
 def conventional(path, name, testing):
     matrix = testing.flat()
+    model_path = path / (name + MODEL_EXTENSIONS.get(name, ".npz"))
     if name == "CatBoost":
         from catboost import CatBoostRegressor
         model = CatBoostRegressor()
-        model.load_model(str(path / "CatBoost.json"), format="json")
+        model.load_model(str(model_path), format="json")
         result = model.predict(matrix, thread_count=6)
     elif name == "LightGBM":
         from lightgbm import Booster
-        model = Booster(model_str=(path / "LightGBM.txt").read_text(encoding="utf-8"))
+        model = Booster(model_str=model_path.read_text(encoding="utf-8"))
         result = model.predict(matrix, num_threads=6)
     else:
-        with np.load(path / f"{name}.npz", allow_pickle=False) as arrays:
+        with np.load(model_path, allow_pickle=False) as arrays:
             if name == "Ridge":
                 with threadpool_limits(6):
                     result = matrix @ arrays["coef"] + arrays["intercept"]

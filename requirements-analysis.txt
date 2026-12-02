@@ -1,4 +1,4 @@
-# Evaluate stored predictions, regenerate tables, and redraw figures (Python 3.12).
+# Data preparation, forecast evaluation, and plotting (Python 3.12).
 numpy==2.5.3
 pandas==3.0.5
 scipy==1.18.1

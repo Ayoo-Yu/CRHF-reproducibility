@@ -1,4 +1,4 @@
-"""Compare forecasts produced by training or replay with the published common test set."""
+"""Compare forecasts produced by training or replay with a supplied reference CSV."""
 import argparse
 from pathlib import Path
 
@@ -6,7 +6,6 @@ import numpy as np
 import pandas as pd
 
 
-ROOT = Path(__file__).resolve().parents[1]
 KEYS = ["farm_id", "issue_slot", "target_slot"]
 DIRECT = ["Persistence", "Ridge", "ExtraTrees", "HGB", "CatBoost", "LightGBM", "MLP",
           "GRU", "PatchTST", "MixLinear", "MDLinear"]
@@ -37,6 +36,8 @@ MAPPINGS = {
 def keyed(path):
     frame = pd.read_csv(path, float_precision="round_trip")
     frame = frame.rename(columns={"farm": "farm_id", "slot": "issue_slot"})
+    if not set(KEYS).issubset(frame) or frame.empty:
+        raise ValueError(f"Missing forecast keys or records in {path}.")
     if frame.duplicated(KEYS).any() or frame[KEYS].isna().any(axis=None):
         raise ValueError(f"Duplicate or missing forecast keys in {path}.")
     return frame.set_index(KEYS)
@@ -54,23 +55,27 @@ def compare(kind, path, expected):
         if missing_fields:
             raise ValueError(f"Missing {kind} fields in {path}: {sorted(missing_fields)}")
     rows = []
-    for column, published in mappings.items():
+    for column, reference_field in mappings.items():
         if column not in result:
             # Direct model runs may contain only the models chosen with --models.
             continue
         observed = result[column]
-        reference = expected[published]
-        if published == "action":
-            observed = observed.map({0: "base", 1: "linear", 2: "neural",
-                                     "base": "base", "linear": "linear", "neural": "neural"})
-            if observed.isna().any():
+        if reference_field not in expected:
+            raise ValueError(f"Missing field {reference_field} in the reference CSV.")
+        reference = expected[reference_field]
+        if reference_field == "action":
+            actions = {0: "base", 1: "linear", 2: "neural",
+                       "base": "base", "linear": "linear", "neural": "neural"}
+            observed = observed.map(actions)
+            reference = reference.map(actions)
+            if observed.isna().any() or reference.isna().any():
                 raise ValueError("Unrecognized correction action.")
             errors = observed.ne(reference).astype(float).to_numpy()
         else:
             errors = np.abs(observed.to_numpy(float) - reference.to_numpy(float))
             if not np.isfinite(errors).all():
                 raise ValueError(f"Missing or infinite prediction in {kind}/{column}.")
-        rows.append({"input_type": kind, "generated_field": column, "reference_field": published,
+        rows.append({"input_type": kind, "generated_field": column, "reference_field": reference_field,
                      "n": len(result), "mean_abs_difference": float(errors.mean()),
                      "max_abs_difference": float(errors.max())})
     if not rows:
@@ -82,7 +87,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for kind in MAPPINGS:
         parser.add_argument("--" + kind, type=Path, help="Path to the generated forecast CSV or CSV.gz.")
-    parser.add_argument("--reference", type=Path, default=ROOT / "results/reference/test_predictions.csv.gz")
+    parser.add_argument("--reference", type=Path, required=True, help="Reference forecast CSV or CSV.gz.")
     parser.add_argument("--atol", type=float, default=1e-8, help="Maximum permitted absolute difference.")
     parser.add_argument("--output", type=Path, help="Optional output CSV of differences by variable.")
     args = parser.parse_args()
@@ -90,8 +95,6 @@ def main():
     if not jobs or not np.isfinite(args.atol) or args.atol < 0:
         parser.error("Supply at least one forecast file and a finite nonnegative tolerance.")
     expected = keyed(args.reference)
-    if len(expected) != 43721:
-        raise ValueError("The published reference must contain all 43,721 common records.")
     summary = pd.DataFrame([row for kind, path in jobs for row in compare(kind, path, expected)])
     print(summary.to_string(index=False))
     if args.output:

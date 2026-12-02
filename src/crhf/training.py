@@ -34,7 +34,7 @@ from .pipeline import (
 from .available_residual import fit as fit_center, predict as predict_center
 
 
-def train(out):
+def train(out, *, reference_path=None):
     import torch
     from threadpoolctl import threadpool_limits
 
@@ -281,7 +281,7 @@ def train(out):
         used_archived_oof=False,
         used_archived_states=False,
     )
-    report = compare(out, test, p, ROLES)
+    report = compare(out, test, p, ROLES, reference_path=reference_path)
     write_json(
         out / "complete.json",
         dict(

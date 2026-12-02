@@ -15,6 +15,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_BUNDLE = ROOT / "outputs" / "retrained" / "models_h4.joblib"
 
 
 EPOCH = pd.Timestamp("1997-07-01")
@@ -50,8 +51,8 @@ def read_observations():
     return observations[BASE_COLUMNS]
 
 
-def read_reference():
-    reference = pd.read_csv(ROOT / "reference/crhf_replay.csv.gz", float_precision="round_trip")
+def read_reference(path):
+    reference = pd.read_csv(path, float_precision="round_trip")
     for slot, col in [("slot", "Timestamp"), ("target_slot", "target_timestamp")]:
         reference[col] = EPOCH + reference.pop(slot) * STEP
     return reference
@@ -170,14 +171,11 @@ def write_metrics(frame, predictions, out):
     return rows
 
 
-def compare(out, frame, predictions, roles, atol=3e-5):
+def compare(out, frame, predictions, roles, atol=3e-5, *, reference_path=None):
     # Deliberately called AFTER predictions.csv.gz is on disk.
     validate_predictions(frame, predictions)
     if not roles or len(set(roles)) != len(roles) or not set(roles).issubset(ROLES):
         raise ValueError("Expected distinct registered ablation roles")
-    records = []
-    reference = read_reference()
-    reference = align_reference(frame, reference)
     expected = [
         "risk_q",
         "available_full",
@@ -192,6 +190,13 @@ def compare(out, frame, predictions, roles, atol=3e-5):
             expected.extend([name, name + "_action"])
     if set(predictions.columns) != set(KEYS + expected):
         raise ValueError("Missing or unexpected prediction series for requested roles")
+    if reference_path is None:
+        report = dict(status="not_requested", rows=len(frame))
+        write_json(out / "reference_comparison.json", report)
+        return report
+
+    reference = align_reference(frame, read_reference(reference_path))
+    records = []
     for name in expected:
         record = compare_series(
             predictions[name],
@@ -229,7 +234,7 @@ def add_role_predictions(frame, role, replay_result):
         frame[f"{policy}/{role}_action"] = replay_result["actions"][:, policy_index]
 
 
-def replay(out, roles=ROLES, until=None, bundle_path=None):
+def replay(out, roles=ROLES, until=None, bundle_path=None, *, reference_path=None):
     from .inference import saved_predict
     import torch
 
@@ -242,7 +247,7 @@ def replay(out, roles=ROLES, until=None, bundle_path=None):
     f = allf.loc[hit].reset_index(drop=True)
     seq = d["sequence"][hit]
     pending = feedback(allf.loc[allf.Timestamp.ge("1998-01-01") & allf.Timestamp.lt("1998-02-01")])
-    b = joblib.load(bundle_path or ROOT / "models/crhf.joblib")
+    b = joblib.load(bundle_path or DEFAULT_BUNDLE)
     p = f[KEYS].copy()
     for role in roles:
         print("Computing saved three-stage inference:", role, len(f), flush=True)
@@ -260,7 +265,7 @@ def replay(out, roles=ROLES, until=None, bundle_path=None):
         )
     public_keys(p).to_csv(out / "predictions.csv.gz", index=False)
     rows = write_metrics(f, p, out)
-    report = compare(out, f, p, roles)
+    report = compare(out, f, p, roles, reference_path=reference_path)
     write_json(
         out / "complete.json",
         dict(

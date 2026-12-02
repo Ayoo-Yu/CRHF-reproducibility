@@ -1,4 +1,4 @@
-# Full CPU experiment, CPython 3.12.2. See README for the analysis-only environment.
+# CPU training and chronological replay (CPython 3.12.2).
 -r requirements-analysis.txt
 catboost==1.2.10
 lightgbm==4.7.0

@@ -26,7 +26,7 @@ def main():
         "replay", help="Run the saved model with sequentially arriving feedback."
     )
     replay_parser.add_argument("--output", type=Path, default=ROOT / "outputs/replay")
-    replay_parser.add_argument("--bundle", type=Path, default=ROOT / "models/crhf.joblib")
+    replay_parser.add_argument("--bundle", type=Path, help="Model bundle exported by train.")
     replay_parser.add_argument(
         "--quick",
         action="store_true",
@@ -43,10 +43,25 @@ def main():
         "diagnostics", help="Replay risk scores, fixed candidates, the gate and bias tests."
     )
     diagnostics.add_argument("--output", type=Path, default=ROOT / "outputs/diagnostics")
-    diagnostics.add_argument("--bundle", type=Path, default=ROOT / "models/crhf.joblib")
+    diagnostics.add_argument("--bundle", type=Path, help="Model bundle exported by train.")
     diagnostics.add_argument("--quick", action="store_true", help="Run the first two test days.")
+    for command in (train_parser, replay_parser, diagnostics):
+        command.add_argument(
+            "--reference", type=Path,
+            help="Compare with predictions.csv.gz from an independent run after forecasting.",
+        )
     args = parser.parse_args()
-    from crhf.pipeline import ROLES, new_output, reconstruct, replay
+    reference = getattr(args, "reference", None)
+    if reference is not None and not reference.is_file():
+        parser.error(f"Cannot find reference predictions at {reference}.")
+    if args.command == "stage2" and args.bridges is not None and not args.bridges.is_file():
+        parser.error(f"Cannot find the training bridges at {args.bridges}.")
+    from crhf.pipeline import DEFAULT_BUNDLE, ROLES, new_output, reconstruct, replay
+
+    if args.command in ("replay", "diagnostics"):
+        bundle = args.bundle or DEFAULT_BUNDLE
+        if not bundle.is_file():
+            parser.error(f"Cannot find the trained bundle at {bundle}. Run train or pass --bundle.")
 
     if args.command == "prepare":
         data = reconstruct()
@@ -60,23 +75,20 @@ def main():
     elif args.command == "diagnostics":
         from crhf.experiments import diagnostic_experiment
 
-        if not args.bundle.is_file():
-            parser.error(f"Cannot find the trained bundle at {args.bundle}.")
-        diagnostic_experiment(new_output(args.output), args.bundle, args.quick)
+        diagnostic_experiment(
+            new_output(args.output), bundle, args.quick, reference_path=reference,
+        )
     elif args.command == "train":
         from crhf.training import train
 
-        train(new_output(args.output))
+        train(new_output(args.output), reference_path=reference)
     else:
-        if not args.bundle.is_file():
-            parser.error(
-                f"Cannot find {args.bundle}. Pass a model exported by the train command with --bundle."
-            )
         replay(
             new_output(args.output),
             roles=("full",) if args.quick else ROLES,
             until="1998-02-03" if args.quick else None,
-            bundle_path=args.bundle,
+            bundle_path=bundle,
+            reference_path=reference,
         )
 
 

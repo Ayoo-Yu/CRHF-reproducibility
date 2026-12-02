@@ -1,4 +1,4 @@
-"""Rebuild the four quantitative manuscript tables and compare their displayed cells."""
+"""Generate single-run diagnostic tables from common-test forecasts and observations."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import pandas as pd
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REFERENCE = ROOT / "tables" / "reference"
 METHODS = (
     "Persistence", "Ridge", "MixLinear", "MDLinear", "ExtraTrees", "HGB", "CatBoost",
     "LightGBM", "MLP", "GRU", "PatchTST", "CRHF",
@@ -19,11 +18,21 @@ METHODS = (
 OBSERVATION_FIELDS = [
     "farm", "slot", "actual_operational", "potential", "input_valid", "curtailed", "capacity_proxy",
 ]
-
-
-def read_reference(number):
-    with (REFERENCE / f"table_{number}.csv").open(encoding="utf-8", newline="") as stream:
-        return list(csv.reader(stream))
+HEADERS = {
+    1: (
+        "Farm", "Training and validation curtailment rate / %", "Test curtailment rate / %",
+        "Fixed power scale $s_{n}$ / MW", "Common test records",
+    ),
+    3: (
+        "Method", "MAE / MW", "RMSE / MW", "MAE reduction / %", "RMSE reduction / %",
+        "Equal farm weights NMAE / %", "Equal farm weights NRMSE / %",
+    ),
+    4: ("Forecasting method", "Inputs and processing", "MAE / MW", "RMSE / MW"),
+    5: (
+        "Test subset", "Records", "Base forecast MAE / MW", "CRHF MAE / MW", "MAE reduction / %",
+        "Base forecast RMSE / MW", "CRHF RMSE / MW", "RMSE reduction / %",
+    ),
+}
 
 
 def errors(records, column):
@@ -96,11 +105,25 @@ def benchmark_table(predictions):
 
 
 def component_table(predictions):
+    methods = (
+        ("CatBoost", "Standard direct CatBoost", "Local history, cross-farm aggregates, and tabular features"),
+        (
+            "DirectSpatial", "Direct CatBoost with individual farm inputs",
+            "Adds available-power histories and changes for each source farm",
+        ),
+        (
+            "B", "CRHF base forecast B",
+            "Adds locally weighted ridge regression using feedback from recent similar records",
+        ),
+        (
+            "CRHF", "Full CRHF",
+            "Uses future curtailment probability and available-power forecasts, selecting corrections by historical gain in the same risk regime",
+        ),
+    )
     rows = []
-    methods = ("CatBoost", "DirectSpatial", "B", "CRHF")
-    for labels, method in zip(read_reference(4)[1:], methods, strict=True):
+    for method, label, description in methods:
         mae, rmse = errors(predictions, method)
-        rows.append([*labels[:2], f"{mae:.4f}", f"{rmse:.4f}"])
+        rows.append([label, description, f"{mae:.4f}", f"{rmse:.4f}"])
     return rows
 
 
@@ -125,27 +148,33 @@ def correction_table(predictions):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--observations", type=Path, default=ROOT / "data" / "observations_15min.csv.gz")
-    parser.add_argument("--predictions", type=Path, default=ROOT / "results" / "reference" / "test_predictions.csv.gz")
+    parser.add_argument("--predictions", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "tables")
-    parser.add_argument("--no-check", action="store_true", help="Write estimates without checking paper rounding.")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--reference-dir", type=Path, help="Optional directory of table CSVs for comparison.")
+    comparison.add_argument("--no-check", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     observations = pd.read_csv(args.observations, usecols=OBSERVATION_FIELDS)
-    predictions = pd.read_csv(args.predictions)
+    predictions = pd.read_csv(args.predictions, float_precision="round_trip")
     tables = {
         1: sample_summary(observations, predictions), 3: benchmark_table(predictions),
         4: component_table(predictions), 5: correction_table(predictions),
     }
     args.out.mkdir(parents=True, exist_ok=True)
     for number, rows in tables.items():
-        reference = read_reference(number)
-        if not args.no_check and rows != reference[1:]:
-            for actual, expected in zip(rows, reference[1:], strict=True):
-                if actual != expected:
-                    raise ValueError(f"Table {number}: computed {actual}, paper {expected}")
-            raise ValueError(f"Table {number} row count differs from the paper")
-        dest = args.out / f"table_{number}.csv"
+        filename = f"table_{number}.csv"
+        if args.reference_dir is not None:
+            with (args.reference_dir / filename).open(encoding="utf-8", newline="") as stream:
+                reference = list(csv.reader(stream))
+            if rows != reference[1:]:
+                if len(rows) != len(reference) - 1:
+                    raise ValueError(f"Table {number} row count differs from the reference")
+                for actual, expected in zip(rows, reference[1:], strict=True):
+                    if actual != expected:
+                        raise ValueError(f"Table {number}: computed {actual}, reference {expected}")
+        dest = args.out / filename
         with dest.open("w", encoding="utf-8", newline="") as stream:
-            csv.writer(stream, lineterminator="\n").writerows([reference[0], *rows])
+            csv.writer(stream, lineterminator="\n").writerows([HEADERS[number], *rows])
         print(f"Table {number}: {len(rows)} rows written to {dest}")
 
 
